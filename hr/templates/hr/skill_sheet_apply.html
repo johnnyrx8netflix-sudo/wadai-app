@@ -665,7 +665,7 @@
                         登録が完了しました。ご入力ありがとうございます。
                     </div>
                     <div id="submitted-summary-panel" class="complete-panel">
-                        <div id="submitted-summary-title" class="complete-panel-title">送信内容</div>
+                        <div id="submitted-summary-title" class="complete-panel-title">送信された内容</div>
                         <ul id="submitted-summary-list" class="summary-list"></ul>
                     </div>
                     <div class="complete-actions">
@@ -731,7 +731,7 @@
 
     <script>
         const IS_SUBMITTED = {% if submitted %}true{% else %}false{% endif %};
-        const SUMMARY_STORAGE_KEY = "wadai_last_submitted_summary_v1";
+        const SUMMARY_STORAGE_KEY = "wadai_last_submitted_summary_v2";
         const LANG_INDEX = { ja: 0, pt: 1, en: 2 };
         const LANG_ORDER = ["ja", "pt", "en"];
         let basePostalAddress = "";
@@ -746,14 +746,14 @@
             { value: "no_preference", ja: "特に選ばない", pt: "Sem preferência", en: "No preference" }
         ];
 
-        // 「不可能」を先頭にして一番左に表示
+        // 早出・休日出勤: 不可能 → 可能 → 予定が合えば対応可
         const AVAILABILITY_OPTIONS = [
             { value: "impossible", ja: "不可能", pt: "Impossível", en: "Not available" },
             { value: "possible", ja: "可能", pt: "Possível", en: "Available" },
             { value: "if_schedule_fits", ja: "予定が合えば対応可", pt: "Se o horário permitir", en: "If schedule fits" }
         ];
 
-        // 「不可」を先頭にして一番左に表示
+        // 残業: 不可 → 1時間まで → 2時間まで → 3時間以上
         const OVERTIME_OPTIONS = [
             { value: "not_possible", ja: "不可", pt: "Não disponível", en: "Not available" },
             { value: "up_to_1h", ja: "1時間まで", pt: "Até 1 hora", en: "Up to 1 hour" },
@@ -1047,6 +1047,7 @@
             "street_address"
         ];
 
+        // 希望勤務時間 → 早出 → 休日出勤 → 残業ができる時間 の順に並べる
         const STEP2_FIELDS = [
             "nationality",
             "visa_type",
@@ -1055,8 +1056,8 @@
             "preferred_working_hours",
             "early_start",
             "early_shift",
-            "overtime",
             "holiday_work",
+            "overtime",
             "preferred_job_type",
             "desired_job_type",
             "job_type"
@@ -1070,7 +1071,7 @@
                 next: "次へ",
                 submit: "送信する",
                 done: "登録が完了しました。ご入力ありがとうございます。",
-                summaryTitle: "送信された内容",
+                summaryTitle: "送信された内容（全項目）",
                 newEntry: "新しい入力を始める",
                 requiredBadge: "必須",
                 requiredAlert: "この項目は入力・選択が必須です。",
@@ -1097,10 +1098,10 @@
                 workingHoursLabel: "希望勤務時間",
                 workingHoursHint: "希望する勤務時間を選んでください（複数選択可）。",
                 earlyStartLabel: "早出",
-                overtimeLabel: "残業ができる時間",
                 holidayWorkLabel: "休日出勤",
+                overtimeLabel: "残業ができる時間",
                 availabilityHint: "「不可能」「可能」「予定が合えば対応可」から選んでください。",
-                overtimeHint: "当てはまるものを1つ選んでください。",
+                overtimeHint: "「不可」「1時間まで」「2時間まで」「3時間以上」から選んでください。",
                 clothingOtherLabel: "その他",
                 jacketSizeLabel: "上着",
                 pantsSizeLabel: "ズボン",
@@ -1133,7 +1134,7 @@
                 next: "Próximo",
                 submit: "Enviar",
                 done: "Cadastro concluído com sucesso. Obrigado!",
-                summaryTitle: "Dados enviados",
+                summaryTitle: "Dados enviados (todos os itens)",
                 newEntry: "Novo cadastro",
                 requiredBadge: "Obrigatório",
                 requiredAlert: "Este campo é obrigatório.",
@@ -1160,10 +1161,10 @@
                 workingHoursLabel: "Horário de trabalho desejado",
                 workingHoursHint: "Selecione os horários desejados (múltipla escolha).",
                 earlyStartLabel: "Entrada antecipada",
-                overtimeLabel: "Tempo disponível para hora extra",
                 holidayWorkLabel: "Trabalho aos finais de semana e feriados",
+                overtimeLabel: "Tempo disponível para hora extra",
                 availabilityHint: "Escolha entre Impossível, Possível ou Se o horário permitir.",
-                overtimeHint: "Selecione uma opção.",
+                overtimeHint: "Escolha entre Não disponível, Até 1 hora, Até 2 horas ou 3 horas ou mais.",
                 clothingOtherLabel: "Outros",
                 jacketSizeLabel: "Jaqueta / Blusa",
                 pantsSizeLabel: "Calça",
@@ -1196,7 +1197,7 @@
                 next: "Next",
                 submit: "Submit",
                 done: "Registration completed. Thank you!",
-                summaryTitle: "Submitted Information",
+                summaryTitle: "Submitted Information (All Items)",
                 newEntry: "Start a new entry",
                 requiredBadge: "Required",
                 requiredAlert: "This field is required.",
@@ -1223,10 +1224,10 @@
                 workingHoursLabel: "Preferred working hours",
                 workingHoursHint: "Select preferred working hours (multiple choice).",
                 earlyStartLabel: "Early start",
-                overtimeLabel: "Available overtime hours",
                 holidayWorkLabel: "Weekend / Holiday work",
+                overtimeLabel: "Available overtime hours",
                 availabilityHint: "Choose Not available, Available, or If schedule fits.",
-                overtimeHint: "Please select one option.",
+                overtimeHint: "Choose Not available, Up to 1 hour, Up to 2 hours, or 3 hours or more.",
                 clothingOtherLabel: "Other",
                 jacketSizeLabel: "Jacket / Top",
                 pantsSizeLabel: "Pants / Trousers",
@@ -1254,13 +1255,34 @@
             }
         };
 
+        function getAllFieldsInDisplayOrder() {
+            const orderedBoxes = [];
+            const seen = new Set();
+
+            STEP1_FIELDS.forEach((fn) => {
+                document.querySelectorAll(`#skillsheet-form .field[data-field="${fn}"]`).forEach((b) => {
+                    if (!seen.has(b)) { seen.add(b); orderedBoxes.push(b); }
+                });
+            });
+            STEP2_FIELDS.forEach((fn) => {
+                document.querySelectorAll(`#skillsheet-form .field[data-field="${fn}"]`).forEach((b) => {
+                    if (!seen.has(b)) { seen.add(b); orderedBoxes.push(b); }
+                });
+            });
+            document.querySelectorAll("#skillsheet-form .field[data-field]").forEach((b) => {
+                if (!seen.has(b)) { seen.add(b); orderedBoxes.push(b); }
+            });
+            return orderedBoxes;
+        }
+
         function captureSubmittedSummary(lang) {
             const safeLang = uiTexts[lang] ? lang : "ja";
             const items = [];
             const seenLabels = new Set();
+            const allBoxes = getAllFieldsInDisplayOrder();
 
-            document.querySelectorAll("#skillsheet-form .field[data-field]").forEach((box) => {
-                if (box.dataset.permanentlyHidden === "true" || box.classList.contains("hidden") || isRemovedExtraNotesField(box)) {
+            allBoxes.forEach((box) => {
+                if (box.dataset.permanentlyHidden === "true" || isRemovedExtraNotesField(box)) {
                     return;
                 }
                 const fn = (box.dataset.field || "").toLowerCase();
@@ -2097,58 +2119,26 @@
             const v = (opt.value || "").trim().toLowerCase();
             const txt = ((opt.dataset.orig || opt.textContent) || "").trim().toLowerCase();
             const combined = `${v} ${txt}`;
+
             if (isOvertime) {
-                if (v === "not_possible" || v === "impossible" || v === "no" || combined.includes("不可") || combined.includes("not_possible") || combined.includes("impossible")) {
+                if (v === "not_possible" || v === "impossible" || v === "no" || v === "0h" || combined.includes("不可") || combined.includes("0h")) {
                     return "no";
                 }
-                if (combined.includes("1時間") || combined.includes("1h") || combined.includes("up_to_1h")) return "1h";
-                if (combined.includes("2時間") || combined.includes("2h") || combined.includes("up_to_2h")) return "2h";
-                if (combined.includes("3時間") || combined.includes("3h")) return "3h";
+                if (v === "up_to_1h" || v === "1h" || combined.includes("1時間") || combined.includes("1h")) return "1h";
+                if (v === "up_to_2h" || v === "2h" || combined.includes("2時間") || combined.includes("2h")) return "2h";
+                if (v === "3h_or_more" || v === "3h" || combined.includes("3時間") || combined.includes("3h")) return "3h";
                 return "other";
             } else {
-                if (v === "impossible" || v === "not_possible" || v === "no" || (combined.includes("不可能") || combined.includes("不可") || combined.includes("impossible"))) {
+                if (v === "impossible" || v === "not_possible" || v === "no" || combined.includes("不可能") || combined.includes("不可") || combined.includes("いいえ")) {
                     return "no";
                 }
-                if (v === "possible" || v === "yes" || ((combined.includes("可能") || combined.includes("possible")) && !combined.includes("不可能") && !combined.includes("予定"))) {
+                if (v === "possible" || v === "yes" || ((combined.includes("可能") || combined.includes("はい")) && !combined.includes("不可能") && !combined.includes("予定"))) {
                     return "yes";
                 }
                 if (v === "if_schedule_fits" || combined.includes("予定") || combined.includes("schedule") || combined.includes("条件") || combined.includes("相談")) {
                     return "maybe";
                 }
                 return "other";
-            }
-        }
-
-        function sortSelectOptionsImpossibleFirst(sel, isOvertime) {
-            if (!sel) return;
-            const currentVal = (sel.value || "").trim();
-            const options = Array.from(sel.options);
-            const emptyOpts = options.filter((o) => (o.value || "").trim() === "");
-            const nonEmptyOpts = options.filter((o) => (o.value || "").trim() !== "");
-
-            const orderRank = isOvertime
-                ? { no: 0, "1h": 1, "2h": 2, "3h": 3, other: 4 }
-                : { no: 0, yes: 1, maybe: 2, other: 3 };
-
-            nonEmptyOpts.sort((a, b) => {
-                const ra = orderRank[classifyOptionRole(a, isOvertime)] ?? 9;
-                const rb = orderRank[classifyOptionRole(b, isOvertime)] ?? 9;
-                return ra - rb;
-            });
-
-            sel.innerHTML = "";
-            emptyOpts.forEach((o) => sel.appendChild(o));
-            nonEmptyOpts.forEach((o) => sel.appendChild(o));
-
-            if (currentVal) {
-                const hasExact = Array.from(sel.options).some((o) => o.value === currentVal);
-                if (hasExact) {
-                    sel.value = currentVal;
-                } else {
-                    const targetRole = classifyOptionRole({ value: currentVal, textContent: currentVal }, isOvertime);
-                    const matched = Array.from(sel.options).find((o) => classifyOptionRole(o, isOvertime) === targetRole);
-                    if (matched) sel.value = matched.value;
-                }
             }
         }
 
@@ -2162,44 +2152,57 @@
                 if (!sel) return;
 
                 const isOvertime = isOvertimeField(box);
-                const validExisting = Array.from(sel.options).filter((o) => {
+                const currentVal = (sel.value || "").trim();
+                const currentRole = currentVal ? classifyOptionRole({ value: currentVal, textContent: currentVal }, isOvertime) : "";
+
+                const existingByRole = new Map();
+                Array.from(sel.options).forEach((o) => {
                     const v = (o.value || "").trim();
                     const txt = ((o.dataset.orig || o.textContent) || "").trim();
-                    return v !== "" && !/^-+$/.test(txt);
+                    if (!v || /^-+$/.test(txt)) return;
+                    const role = classifyOptionRole(o, isOvertime);
+                    if (role !== "other" && !existingByRole.has(role)) {
+                        existingByRole.set(role, v);
+                    }
                 });
 
-                if (validExisting.length === 0) {
-                    const currentVal = (sel.value || "").trim();
-                    const emptyOpt = document.createElement("option");
-                    emptyOpt.value = "";
-                    emptyOpt.textContent = "";
-                    emptyOpt.dataset.orig = "";
+                const emptyOpt = document.createElement("option");
+                emptyOpt.value = "";
+                emptyOpt.textContent = "";
+                emptyOpt.dataset.orig = "";
 
-                    sel.innerHTML = "";
-                    sel.appendChild(emptyOpt);
+                sel.innerHTML = "";
+                sel.appendChild(emptyOpt);
 
-                    const optionList = isOvertime ? OVERTIME_OPTIONS : AVAILABILITY_OPTIONS;
-                    optionList.forEach((item) => {
-                        const opt = document.createElement("option");
-                        opt.value = item.value;
-                        opt.textContent = item[safeLang] || item.ja;
-                        opt.dataset.orig = item.ja;
-                        opt.dataset.ja = item.ja;
-                        opt.dataset.pt = item.pt;
-                        opt.dataset.en = item.en;
-                        sel.appendChild(opt);
-                    });
+                const specs = isOvertime
+                    ? [
+                        { role: "no", spec: OVERTIME_OPTIONS[0] },
+                        { role: "1h", spec: OVERTIME_OPTIONS[1] },
+                        { role: "2h", spec: OVERTIME_OPTIONS[2] },
+                        { role: "3h", spec: OVERTIME_OPTIONS[3] }
+                    ]
+                    : [
+                        { role: "no", spec: AVAILABILITY_OPTIONS[0] },
+                        { role: "yes", spec: AVAILABILITY_OPTIONS[1] },
+                        { role: "maybe", spec: AVAILABILITY_OPTIONS[2] }
+                    ];
 
-                    if (currentVal) {
-                        sel.value = currentVal;
-                    }
-                } else {
-                    validExisting.forEach((opt) => {
-                        if (!opt.dataset.orig) {
-                            opt.dataset.orig = (opt.textContent || "").trim();
-                        }
-                    });
-                    sortSelectOptionsImpossibleFirst(sel, isOvertime);
+                specs.forEach(({ role, spec }) => {
+                    const opt = document.createElement("option");
+                    opt.value = existingByRole.get(role) || spec.value;
+                    opt.textContent = spec[safeLang] || spec.ja;
+                    opt.dataset.orig = spec.ja;
+                    opt.dataset.ja = spec.ja;
+                    opt.dataset.pt = spec.pt;
+                    opt.dataset.en = spec.en;
+                    sel.appendChild(opt);
+                });
+
+                if (currentRole && existingByRole.has(currentRole)) {
+                    sel.value = existingByRole.get(currentRole);
+                } else if (currentVal) {
+                    const exact = Array.from(sel.options).find((o) => o.value === currentVal);
+                    if (exact) sel.value = exact.value;
                 }
 
                 updateFieldFillHighlight(sel);
@@ -2227,10 +2230,11 @@
             const stepNav = document.getElementById("step-nav");
             const whBox = document.getElementById("working-hours-box") || document.querySelector('#skillsheet-form .field[data-field="preferred_working_hours"]');
 
+            // 早出 → 休日出勤 → 残業ができる時間 の順
             const specs = [
                 { id: "id_early_start", name: "early_start", field: "early_start", labelKey: "earlyStartLabel", hintKey: "availabilityHint", keywords: ["early_start", "early_shift", "早出"] },
-                { id: "id_overtime", name: "overtime", field: "overtime", labelKey: "overtimeLabel", hintKey: "overtimeHint", keywords: ["overtime", "残業"] },
-                { id: "id_holiday_work", name: "holiday_work", field: "holiday_work", labelKey: "holidayWorkLabel", hintKey: "availabilityHint", keywords: ["holiday_work", "休日出勤"] }
+                { id: "id_holiday_work", name: "holiday_work", field: "holiday_work", labelKey: "holidayWorkLabel", hintKey: "availabilityHint", keywords: ["holiday_work", "休日出勤"] },
+                { id: "id_overtime", name: "overtime", field: "overtime", labelKey: "overtimeLabel", hintKey: "overtimeHint", keywords: ["overtime", "残業"] }
             ];
 
             let insertAfterTarget = whBox;
@@ -2271,6 +2275,9 @@
                     const lbl = box.querySelector("label");
                     if (lbl && !lbl.dataset.orig) {
                         lbl.dataset.orig = uiTexts.ja[spec.labelKey];
+                    }
+                    if (insertAfterTarget && insertAfterTarget.parentNode && insertAfterTarget.nextElementSibling !== box) {
+                        insertAfterTarget.insertAdjacentElement("afterend", box);
                     }
                 }
                 insertAfterTarget = box;
@@ -3737,6 +3744,7 @@
             snapshotOriginalTexts();
             ensureOtherOptionInClothingSelects();
             reorderFields();
+            ensureAvailabilityFields();
             hideRetirementOtherFields();
             ensureWorkHistoryQuestions();
             hideCommuteOtherField();
