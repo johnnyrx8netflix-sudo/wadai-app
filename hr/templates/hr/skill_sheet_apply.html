@@ -492,8 +492,15 @@
             transition: opacity 0.15s ease;
         }
         .next-btn:hover,
-        .submit-btn:hover {
+        .submit-btn:hover:not(:disabled) {
             opacity: 0.92;
+        }
+        .submit-btn:disabled {
+            background: #cbd5e1;
+            color: #64748b;
+            box-shadow: none;
+            opacity: 0.7;
+            cursor: not-allowed;
         }
         .notice {
             background: #eff6ff;
@@ -723,7 +730,7 @@
                 <div id="step-nav" class="step-nav">
                     <button type="button" id="prev-btn" class="prev-btn hidden" onclick="prevStep()">戻る</button>
                     <button type="button" id="next-btn" class="next-btn" onclick="nextStep()">次へ</button>
-                    <button type="submit" id="submit-btn" class="submit-btn hidden">送信する</button>
+                    <button type="submit" id="submit-btn" class="submit-btn hidden" disabled>送信する</button>
                 </div>
             </form>
         </div>
@@ -1117,11 +1124,11 @@
                 multiDesc: "当てはまるものをすべて選んでください（複数選択できます）。",
                 singleDesc: "当てはまるものを1つ選んでください。",
                 hasWorkHistoryLabel: "職歴はありますか？",
-                hasWorkHistoryHint: "「はい」を選ぶと会社①の入力欄が表示されます。「いいえ」の場合は職歴なしで送信へ進めます。",
+                hasWorkHistoryHint: "「はい」を選ぶと会社①の入力欄が表示されます。「いいえ」を選択すると送信ボタンが押せるようになります。",
                 moreWorkHistoryLabelAfter2: "まだありますか？（会社②のあとの追加職歴）",
-                moreWorkHistoryHintAfter2: "「はい」を選ぶと会社③の入力欄が表示されます。「いいえ」の場合はこのまま送信へ進めます。",
+                moreWorkHistoryHintAfter2: "「はい」を選ぶと会社③の入力欄が表示されます。「いいえ」を選択すると送信ボタンが押せるようになります。",
                 moreWorkHistoryLabelAfterN: "まだありますか？",
-                moreWorkHistoryHintAfterN: "「はい」を選ぶと次の会社の入力欄が表示されます。「いいえ」の場合はこのまま送信へ進めます。",
+                moreWorkHistoryHintAfterN: "「はい」を選ぶと次の会社の入力欄が表示されます。「いいえ」を選択すると送信ボタンが押せるようになります。",
                 ageCalculated: "生年月日から自動計算しました",
                 postalFound: "郵便番号から住所を自動入力しました",
                 postalNotFound: "該当する住所が見つかりませんでした。住所・番地を手入力してください。",
@@ -1180,11 +1187,11 @@
                 multiDesc: "Selecione todas as opções desejadas (pode escolher mais de uma).",
                 singleDesc: "Selecione uma opção.",
                 hasWorkHistoryLabel: "Já trabalhou no Japão?",
-                hasWorkHistoryHint: "Selecione 'Sim' para exibir a Empresa 1 ou 'Não' para seguir sem histórico.",
+                hasWorkHistoryHint: "Selecione 'Sim' para exibir a Empresa 1 ou 'Não' para habilitar o envio.",
                 moreWorkHistoryLabelAfter2: "Há mais experiência profissional após a Empresa 2?",
-                moreWorkHistoryHintAfter2: "Selecione 'Sim' para exibir a Empresa 3 ou 'Não' para enviar.",
+                moreWorkHistoryHintAfter2: "Selecione 'Sim' para exibir a Empresa 3 ou 'Não' para habilitar o envio.",
                 moreWorkHistoryLabelAfterN: "Há mais experiência profissional?",
-                moreWorkHistoryHintAfterN: "Selecione 'Sim' para exibir a próxima empresa ou 'Não' para enviar.",
+                moreWorkHistoryHintAfterN: "Selecione 'Sim' para exibir a próxima empresa ou 'Não' para habilitar o envio.",
                 ageCalculated: "Idade calculada automaticamente",
                 postalFound: "Endereço preenchido automaticamente pelo CEP",
                 postalNotFound: "CEP não encontrado. Digite o endereço manualmente.",
@@ -1243,17 +1250,58 @@
                 multiDesc: "Select all that apply (you can choose multiple options).",
                 singleDesc: "Please select one option.",
                 hasWorkHistoryLabel: "Do you have work experience?",
-                hasWorkHistoryHint: "Select 'Yes' to show Company 1, or 'No' to continue without work history.",
+                hasWorkHistoryHint: "Select 'Yes' to show Company 1, or 'No' to enable Submit.",
                 moreWorkHistoryLabelAfter2: "Do you have more work experience after Company 2?",
-                moreWorkHistoryHintAfter2: "Select 'Yes' to show Company 3, or 'No' to proceed to submit.",
+                moreWorkHistoryHintAfter2: "Select 'Yes' to show Company 3, or 'No' to enable Submit.",
                 moreWorkHistoryLabelAfterN: "Do you have any more work experience?",
-                moreWorkHistoryHintAfterN: "Select 'Yes' to show the next company, or 'No' to proceed to submit.",
+                moreWorkHistoryHintAfterN: "Select 'Yes' to show the next company, or 'No' to enable Submit.",
                 ageCalculated: "Age calculated automatically",
                 postalFound: "Address filled automatically from postal code",
                 postalNotFound: "Postal code not found. Please enter address manually.",
                 postalErr: "Auto-lookup failed. Please enter address manually."
             }
         };
+
+        function isNoSelectedForSubmit() {
+            const groups = getCompanyGroups();
+            if (groups.length === 0) {
+                return true;
+            }
+
+            const q1Sel = document.getElementById("id_has_work_history");
+            if (!q1Sel) return false;
+            const q1Val = (q1Sel.value || "").trim();
+            if (q1Val === "no") {
+                return true;
+            }
+            if (q1Val !== "yes") {
+                return false;
+            }
+
+            // 「はい」を選んだ場合は、表示中の最後の「まだありますか？」が「いいえ」のときのみ送信可
+            let activeGateSel = null;
+            for (let i = 1; i < groups.length; i++) {
+                const [companyNum] = groups[i];
+                const gateBox = document.getElementById(`more-work-history-box-after-${companyNum - 1}`);
+                const gateSel = document.getElementById(`id_more_work_history_after_${companyNum - 1}`);
+                if (gateBox && gateSel && gateBox.dataset.whActive === "true") {
+                    activeGateSel = gateSel;
+                    if ((gateSel.value || "").trim() === "no") {
+                        return true;
+                    }
+                }
+            }
+
+            return Boolean(activeGateSel && (activeGateSel.value || "").trim() === "no");
+        }
+
+        function updateSubmitButtonState() {
+            const submitBtn = document.getElementById("submit-btn");
+            if (!submitBtn) return;
+            const canSubmit = currentStep === TOTAL_STEPS && isNoSelectedForSubmit();
+            submitBtn.disabled = !canSubmit;
+            submitBtn.setAttribute("aria-disabled", canSubmit ? "false" : "true");
+        }
 
         function getAllFieldsInDisplayOrder() {
             const orderedBoxes = [];
@@ -1788,6 +1836,7 @@
             refreshModernChoiceBox(box, localStorage.getItem("skillsheet_lang") || "ja");
             sel.dispatchEvent(new Event("change", { bubbles: true }));
             sel.dispatchEvent(new Event("input", { bubbles: true }));
+            updateSubmitButtonState();
         }
 
         function syncEarlyShiftPair(sourceId) {
@@ -2606,6 +2655,7 @@
             removeAllAddedIcons();
             updateRequiredBadges(localStorage.getItem("skillsheet_lang") || "ja");
             updateStepperUI();
+            updateSubmitButtonState();
         }
 
         function updateStepperUI() {
@@ -2649,6 +2699,7 @@
                     submitBtn.classList.remove("hidden");
                 }
             }
+            updateSubmitButtonState();
         }
 
         function goToStep(stepNum) {
@@ -3809,7 +3860,12 @@
 
             const formEl = document.getElementById("skillsheet-form");
             if (formEl) {
-                formEl.addEventListener("submit", () => {
+                formEl.addEventListener("submit", (e) => {
+                    if (!isNoSelectedForSubmit()) {
+                        e.preventDefault();
+                        updateSubmitButtonState();
+                        return;
+                    }
                     removeAllRequiredAttributesAndErrors();
                     syncCombinedAddress();
                     syncPreferredShiftFromSelect();
