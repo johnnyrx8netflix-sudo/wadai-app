@@ -263,7 +263,6 @@
             cursor: not-allowed;
         }
 
-        /* 選択式UI（アイコンなし・タイトル表示維持） */
         .field.modern-choice-box {
             background: #ffffff;
             border: 1px solid #e2e8f0;
@@ -354,7 +353,6 @@
             display: inline;
         }
 
-        /* 日本語レベル（目安）5段階メーターカード */
         .jp-level-grid {
             display: grid;
             grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -581,7 +579,7 @@
                     <img src="/static/hr/img/wadai-logo.png" alt="和大サポート ロゴ" class="brand-logo">
                     <h1 id="form-title">和大サポート - スキルシート</h1>
                 </div>
-                <button type="button" id="lang-switch-btn" class="sub-btn" onclick="backToLang()">言語変更</button>
+                <button type="button" id="lang-switch-btn" class="sub-btn" onclick="switchLangInPlace()">言語変更</button>
             </div>
 
             {% if submitted %}
@@ -637,6 +635,7 @@
 
     <script>
         const LANG_INDEX = { ja: 0, pt: 1, en: 2 };
+        const LANG_ORDER = ["ja", "pt", "en"];
         let basePostalAddress = "";
         let currentStep = 1;
         const TOTAL_STEPS = 4;
@@ -691,12 +690,16 @@
             { keys: ["郵便番号"], pt: "CEP", en: "Postal code" },
             { keys: ["住所"], pt: "Endereço", en: "Address" },
             { keys: ["国籍"], pt: "Nacionalidade", en: "Nationality" },
-            { keys: ["日本", "日本人"], pt: "Japão", en: "Japan" },
-            { keys: ["ブラジル"], pt: "Brasil", en: "Brazil" },
-            { keys: ["ペルー"], pt: "Peru", en: "Peru" },
-            { keys: ["フィリピン"], pt: "Filipinas", en: "Philippines" },
-            { keys: ["ベトナム"], pt: "Vietnã", en: "Vietnam" },
-            { keys: ["中国"], pt: "China", en: "China" },
+            { keys: ["日本", "日本人"], pt: "🇯🇵 Japão", en: "🇯🇵 Japan" },
+            { keys: ["ブラジル"], pt: "🇧🇷 Brasil", en: "🇧🇷 Brazil" },
+            { keys: ["ペルー"], pt: "🇵🇪 Peru", en: "🇵🇪 Peru" },
+            { keys: ["フィリピン"], pt: "🇵🇭 Filipinas", en: "🇵🇭 Philippines" },
+            { keys: ["ベトナム"], pt: "🇻🇳 Vietnã", en: "🇻🇳 Vietnam" },
+            { keys: ["インドネシア"], pt: "🇮🇩 Indonésia", en: "🇮🇩 Indonesia" },
+            { keys: ["中国"], pt: "🇨🇳 China", en: "🇨🇳 China" },
+            { keys: ["韓国"], pt: "🇰🇷 Coreia do Sul", en: "🇰🇷 South Korea" },
+            { keys: ["ネパール"], pt: "🇳🇵 Nepal", en: "🇳🇵 Nepal" },
+            { keys: ["ボリビア"], pt: "🇧🇴 Bolívia", en: "🇧🇴 Bolivia" },
             { keys: ["ビザ", "在留資格"], pt: "Tipo de visto", en: "Visa type" },
             { keys: ["永住者"], pt: "Visto permanente", en: "Permanent resident" },
             { keys: ["定住者"], pt: "Residente de longa duração", en: "Long-term resident" },
@@ -728,10 +731,86 @@
             { keys: ["上着"], pt: "Jaqueta / Blusa", en: "Jacket / Top" },
             { keys: ["ズボン"], pt: "Calça", en: "Pants / Trousers" },
             { keys: ["靴"], pt: "Tamanho do calçado", en: "Shoe size" },
-            { keys: ["その他"], pt: "Outros", en: "Other" },
+            { keys: ["その他"], pt: "🌐 Outros", en: "🌐 Other" },
             { keys: ["はい"], pt: "Sim", en: "Yes" },
             { keys: ["いいえ"], pt: "Não", en: "No" }
         ];
+
+        const NATIONALITY_FLAG_MAP = {
+            jp: "🇯🇵",
+            jpn: "🇯🇵",
+            japan: "🇯🇵",
+            日本: "🇯🇵",
+            日本人: "🇯🇵",
+            br: "🇧🇷",
+            bra: "🇧🇷",
+            brazil: "🇧🇷",
+            brasil: "🇧🇷",
+            ブラジル: "🇧🇷",
+            pe: "🇵🇪",
+            per: "🇵🇪",
+            peru: "🇵🇪",
+            ペルー: "🇵🇪",
+            ph: "🇵🇭",
+            phl: "🇵🇭",
+            philippines: "🇵🇭",
+            filipinas: "🇵🇭",
+            フィリピン: "🇵🇭",
+            vn: "🇻🇳",
+            vnm: "🇻🇳",
+            vietnam: "🇻🇳",
+            vietnã: "🇻🇳",
+            ベトナム: "🇻🇳",
+            id: "🇮🇩",
+            idn: "🇮🇩",
+            indonesia: "🇮🇩",
+            indonésia: "🇮🇩",
+            インドネシア: "🇮🇩",
+            cn: "🇨🇳",
+            chn: "🇨🇳",
+            china: "🇨🇳",
+            中国: "🇨🇳",
+            kr: "🇰🇷",
+            kor: "🇰🇷",
+            korea: "🇰🇷",
+            韓国: "🇰🇷",
+            np: "🇳🇵",
+            npl: "🇳🇵",
+            nepal: "🇳🇵",
+            ネパール: "🇳🇵",
+            bo: "🇧🇴",
+            bol: "🇧🇴",
+            bolivia: "🇧🇴",
+            bolívia: "🇧🇴",
+            ボリビア: "🇧🇴",
+            other: "🌐",
+            others: "🌐",
+            outros: "🌐",
+            その他: "🌐"
+        };
+
+        function attachNationalityIconIfNeeded(opt, text) {
+            if (!opt || !text) return text;
+            const box = opt.closest ? opt.closest(".field[data-field]") : null;
+            const sel = opt.parentElement;
+            const fieldName = ((box && box.dataset.field) || (sel && (sel.name || sel.id)) || "").toLowerCase();
+            if (!fieldName.includes("nationality") && !fieldName.includes("kokuseki") && !fieldName.includes("国籍")) {
+                return text;
+            }
+            if (/[\u{1F1E6}-\u{1F1FF}🌐🌍🌎🌏]/u.test(text)) {
+                return text;
+            }
+            const rawVal = (opt.value || "").trim().toLowerCase();
+            const rawOrig = ((opt.dataset && opt.dataset.orig) || opt.textContent || "").trim().toLowerCase();
+            const flag = NATIONALITY_FLAG_MAP[rawVal] || NATIONALITY_FLAG_MAP[rawOrig];
+            if (flag) {
+                return `${flag} ${text}`;
+            }
+            if (rawVal.includes("other") || rawOrig.includes("その他") || rawOrig.includes("other") || rawOrig.includes("outro")) {
+                return `🌐 ${text}`;
+            }
+            return text;
+        }
 
         function hasJapaneseChars(str) {
             return /[\u3040-\u30ff\u4e00-\u9faf]/.test(str || "");
@@ -756,9 +835,20 @@
             if (!rawStr) return rawStr;
             const trimmed = rawStr.trim();
             if (!trimmed || /^-+$/.test(trimmed)) return "";
-            if (preserveName || lang === "ja") return trimmed;
+            if (preserveName) return trimmed;
 
             const lower = trimmed.toLowerCase();
+            if (lang === "ja") {
+                if (trimmed === "その他" || lower === "other" || lower === "others" || lower === "outros") {
+                    return "🌐 その他";
+                }
+                const jaFlag = NATIONALITY_FLAG_MAP[lower] || NATIONALITY_FLAG_MAP[trimmed];
+                if (jaFlag && !trimmed.startsWith(jaFlag)) {
+                    return `${jaFlag} ${trimmed}`;
+                }
+                return trimmed;
+            }
+
             if (lower === "yes" || trimmed === "はい" || trimmed === "あり" || trimmed === "有") {
                 return lang === "pt" ? "Sim" : "Yes";
             }
@@ -905,7 +995,7 @@
                 holidayWorkLabel: "休日出勤",
                 availabilityHint: "「可能」「不可能」「予定が合えば対応可」から選んでください。",
                 overtimeHint: "当てはまるものを1つ選んでください。",
-                clothingOtherLabel: "その他",
+                clothingOtherLabel: "🌐 その他",
                 jacketSizeLabel: "上着",
                 pantsSizeLabel: "ズボン",
                 shoeLabel: "靴のサイズ",
@@ -966,7 +1056,7 @@
                 holidayWorkLabel: "Trabalho aos finais de semana e feriados",
                 availabilityHint: "Escolha entre Possível, Impossível ou Se o horário permitir.",
                 overtimeHint: "Selecione uma opção.",
-                clothingOtherLabel: "Outros",
+                clothingOtherLabel: "🌐 Outros",
                 jacketSizeLabel: "Jaqueta / Blusa",
                 pantsSizeLabel: "Calça",
                 shoeLabel: "Tamanho do calçado",
@@ -1027,7 +1117,7 @@
                 holidayWorkLabel: "Weekend / Holiday work",
                 availabilityHint: "Choose Available, Not available, or If schedule fits.",
                 overtimeHint: "Please select one option.",
-                clothingOtherLabel: "Other",
+                clothingOtherLabel: "🌐 Other",
                 jacketSizeLabel: "Jacket / Top",
                 pantsSizeLabel: "Pants / Trousers",
                 shoeLabel: "Shoe size",
@@ -1263,10 +1353,11 @@
             if (!opt) return "";
             const safeLang = uiTexts[lang] ? lang : "ja";
             if (opt.dataset && opt.dataset[safeLang]) {
-                return opt.dataset[safeLang];
+                return attachNationalityIconIfNeeded(opt, opt.dataset[safeLang]);
             }
             const rawOrig = opt.dataset && opt.dataset.orig !== undefined ? opt.dataset.orig : (opt.textContent || "");
-            return pickLangPart(rawOrig, safeLang, false, false);
+            const translated = pickLangPart(rawOrig, safeLang, false, false);
+            return attachNationalityIconIfNeeded(opt, translated);
         }
 
         function resolveBoxTitleText(box, lang) {
@@ -2983,6 +3074,7 @@
         function applyLang(lang) {
             const safeLang = uiTexts[lang] ? lang : "ja";
             const t = uiTexts[safeLang];
+            localStorage.setItem("skillsheet_lang", safeLang);
 
             deduplicateFieldLabels();
             removeAllRequiredAttributesAndErrors();
@@ -3113,9 +3205,18 @@
             document.getElementById("form-screen").classList.remove("hidden");
         }
 
+        function switchLangInPlace() {
+            const currentLang = localStorage.getItem("skillsheet_lang") || "ja";
+            const idx = LANG_ORDER.indexOf(currentLang);
+            const nextLang = LANG_ORDER[(idx + 1) % LANG_ORDER.length];
+            applyLang(nextLang);
+            applyStepVisibility();
+            document.getElementById("lang-screen").classList.add("hidden");
+            document.getElementById("form-screen").classList.remove("hidden");
+        }
+
         function backToLang() {
-            document.getElementById("form-screen").classList.add("hidden");
-            document.getElementById("lang-screen").classList.remove("hidden");
+            switchLangInPlace();
         }
 
         function calcAgeFromBirthDate() {
