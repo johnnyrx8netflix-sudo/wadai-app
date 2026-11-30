@@ -746,12 +746,14 @@
             { value: "no_preference", ja: "特に選ばない", pt: "Sem preferência", en: "No preference" }
         ];
 
+        // 「不可能」を先頭にして一番左に表示
         const AVAILABILITY_OPTIONS = [
-            { value: "possible", ja: "可能", pt: "Possível", en: "Available" },
             { value: "impossible", ja: "不可能", pt: "Impossível", en: "Not available" },
+            { value: "possible", ja: "可能", pt: "Possível", en: "Available" },
             { value: "if_schedule_fits", ja: "予定が合えば対応可", pt: "Se o horário permitir", en: "If schedule fits" }
         ];
 
+        // 「不可」を先頭にして一番左に表示
         const OVERTIME_OPTIONS = [
             { value: "not_possible", ja: "不可", pt: "Não disponível", en: "Not available" },
             { value: "up_to_1h", ja: "1時間まで", pt: "Até 1 hora", en: "Up to 1 hour" },
@@ -1097,7 +1099,7 @@
                 earlyStartLabel: "早出",
                 overtimeLabel: "残業ができる時間",
                 holidayWorkLabel: "休日出勤",
-                availabilityHint: "「可能」「不可能」「予定が合えば対応可」から選んでください。",
+                availabilityHint: "「不可能」「可能」「予定が合えば対応可」から選んでください。",
                 overtimeHint: "当てはまるものを1つ選んでください。",
                 clothingOtherLabel: "その他",
                 jacketSizeLabel: "上着",
@@ -1160,7 +1162,7 @@
                 earlyStartLabel: "Entrada antecipada",
                 overtimeLabel: "Tempo disponível para hora extra",
                 holidayWorkLabel: "Trabalho aos finais de semana e feriados",
-                availabilityHint: "Escolha entre Possível, Impossível ou Se o horário permitir.",
+                availabilityHint: "Escolha entre Impossível, Possível ou Se o horário permitir.",
                 overtimeHint: "Selecione uma opção.",
                 clothingOtherLabel: "Outros",
                 jacketSizeLabel: "Jaqueta / Blusa",
@@ -1223,7 +1225,7 @@
                 earlyStartLabel: "Early start",
                 overtimeLabel: "Available overtime hours",
                 holidayWorkLabel: "Weekend / Holiday work",
-                availabilityHint: "Choose Available, Not available, or If schedule fits.",
+                availabilityHint: "Choose Not available, Available, or If schedule fits.",
                 overtimeHint: "Please select one option.",
                 clothingOtherLabel: "Other",
                 jacketSizeLabel: "Jacket / Top",
@@ -2091,6 +2093,65 @@
             });
         }
 
+        function classifyOptionRole(opt, isOvertime) {
+            const v = (opt.value || "").trim().toLowerCase();
+            const txt = ((opt.dataset.orig || opt.textContent) || "").trim().toLowerCase();
+            const combined = `${v} ${txt}`;
+            if (isOvertime) {
+                if (v === "not_possible" || v === "impossible" || v === "no" || combined.includes("不可") || combined.includes("not_possible") || combined.includes("impossible")) {
+                    return "no";
+                }
+                if (combined.includes("1時間") || combined.includes("1h") || combined.includes("up_to_1h")) return "1h";
+                if (combined.includes("2時間") || combined.includes("2h") || combined.includes("up_to_2h")) return "2h";
+                if (combined.includes("3時間") || combined.includes("3h")) return "3h";
+                return "other";
+            } else {
+                if (v === "impossible" || v === "not_possible" || v === "no" || (combined.includes("不可能") || combined.includes("不可") || combined.includes("impossible"))) {
+                    return "no";
+                }
+                if (v === "possible" || v === "yes" || ((combined.includes("可能") || combined.includes("possible")) && !combined.includes("不可能") && !combined.includes("予定"))) {
+                    return "yes";
+                }
+                if (v === "if_schedule_fits" || combined.includes("予定") || combined.includes("schedule") || combined.includes("条件") || combined.includes("相談")) {
+                    return "maybe";
+                }
+                return "other";
+            }
+        }
+
+        function sortSelectOptionsImpossibleFirst(sel, isOvertime) {
+            if (!sel) return;
+            const currentVal = (sel.value || "").trim();
+            const options = Array.from(sel.options);
+            const emptyOpts = options.filter((o) => (o.value || "").trim() === "");
+            const nonEmptyOpts = options.filter((o) => (o.value || "").trim() !== "");
+
+            const orderRank = isOvertime
+                ? { no: 0, "1h": 1, "2h": 2, "3h": 3, other: 4 }
+                : { no: 0, yes: 1, maybe: 2, other: 3 };
+
+            nonEmptyOpts.sort((a, b) => {
+                const ra = orderRank[classifyOptionRole(a, isOvertime)] ?? 9;
+                const rb = orderRank[classifyOptionRole(b, isOvertime)] ?? 9;
+                return ra - rb;
+            });
+
+            sel.innerHTML = "";
+            emptyOpts.forEach((o) => sel.appendChild(o));
+            nonEmptyOpts.forEach((o) => sel.appendChild(o));
+
+            if (currentVal) {
+                const hasExact = Array.from(sel.options).some((o) => o.value === currentVal);
+                if (hasExact) {
+                    sel.value = currentVal;
+                } else {
+                    const targetRole = classifyOptionRole({ value: currentVal, textContent: currentVal }, isOvertime);
+                    const matched = Array.from(sel.options).find((o) => classifyOptionRole(o, isOvertime) === targetRole);
+                    if (matched) sel.value = matched.value;
+                }
+            }
+        }
+
         function applyAvailabilityOptionsToFields() {
             const lang = localStorage.getItem("skillsheet_lang") || "ja";
             const safeLang = uiTexts[lang] ? lang : "ja";
@@ -2100,48 +2161,47 @@
                 const sel = box.querySelector("select");
                 if (!sel) return;
 
-                const currentVal = (sel.value || "").trim();
-                const emptyOpt = document.createElement("option");
-                emptyOpt.value = "";
-                emptyOpt.textContent = "";
-                emptyOpt.dataset.orig = "";
-
-                sel.innerHTML = "";
-                sel.appendChild(emptyOpt);
-
-                const optionList = isOvertimeField(box) ? OVERTIME_OPTIONS : AVAILABILITY_OPTIONS;
-
-                optionList.forEach((item) => {
-                    const opt = document.createElement("option");
-                    opt.value = item.value;
-                    opt.textContent = item[safeLang] || item.ja;
-                    opt.dataset.orig = item.ja;
-                    opt.dataset.ja = item.ja;
-                    opt.dataset.pt = item.pt;
-                    opt.dataset.en = item.en;
-                    sel.appendChild(opt);
+                const isOvertime = isOvertimeField(box);
+                const validExisting = Array.from(sel.options).filter((o) => {
+                    const v = (o.value || "").trim();
+                    const txt = ((o.dataset.orig || o.textContent) || "").trim();
+                    return v !== "" && !/^-+$/.test(txt);
                 });
 
-                if (currentVal) {
-                    const lower = currentVal.toLowerCase();
-                    if (isOvertimeField(box)) {
-                        if (lower.includes("not_possible") || lower.includes("impossible") || currentVal.includes("不可")) sel.value = "not_possible";
-                        else if (lower.includes("up_to_1h") || lower.includes("1h") || currentVal.includes("1時間")) sel.value = "up_to_1h";
-                        else if (lower.includes("up_to_2h") || lower.includes("2h") || currentVal.includes("2時間")) sel.value = "up_to_2h";
-                        else if (lower.includes("3h") || currentVal.includes("3時間")) sel.value = "3h_or_more";
-                        else sel.value = currentVal;
-                    } else {
-                        if ((lower.includes("possible") && !lower.includes("impossible")) || (currentVal.includes("可能") && !currentVal.includes("不可能") && !currentVal.includes("予定"))) {
-                            sel.value = "possible";
-                        } else if (lower.includes("impossible") || lower.includes("not") || currentVal.includes("不可能") || currentVal.includes("不可")) {
-                            sel.value = "impossible";
-                        } else if (lower.includes("schedule") || currentVal.includes("予定") || currentVal.includes("条件") || currentVal.includes("相談")) {
-                            sel.value = "if_schedule_fits";
-                        } else {
-                            sel.value = currentVal;
-                        }
+                if (validExisting.length === 0) {
+                    const currentVal = (sel.value || "").trim();
+                    const emptyOpt = document.createElement("option");
+                    emptyOpt.value = "";
+                    emptyOpt.textContent = "";
+                    emptyOpt.dataset.orig = "";
+
+                    sel.innerHTML = "";
+                    sel.appendChild(emptyOpt);
+
+                    const optionList = isOvertime ? OVERTIME_OPTIONS : AVAILABILITY_OPTIONS;
+                    optionList.forEach((item) => {
+                        const opt = document.createElement("option");
+                        opt.value = item.value;
+                        opt.textContent = item[safeLang] || item.ja;
+                        opt.dataset.orig = item.ja;
+                        opt.dataset.ja = item.ja;
+                        opt.dataset.pt = item.pt;
+                        opt.dataset.en = item.en;
+                        sel.appendChild(opt);
+                    });
+
+                    if (currentVal) {
+                        sel.value = currentVal;
                     }
+                } else {
+                    validExisting.forEach((opt) => {
+                        if (!opt.dataset.orig) {
+                            opt.dataset.orig = (opt.textContent || "").trim();
+                        }
+                    });
+                    sortSelectOptionsImpossibleFirst(sel, isOvertime);
                 }
+
                 updateFieldFillHighlight(sel);
             });
         }
