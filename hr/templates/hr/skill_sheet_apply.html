@@ -504,8 +504,21 @@
             margin-bottom: 18px;
             font-weight: 700;
         }
+        .server-error-box {
+            background: #fef2f2;
+            border: 1px solid #f87171;
+            color: #991b1b;
+            padding: 12px 14px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            font-size: 0.88rem;
+            line-height: 1.5;
+        }
         .err-text {
-            display: none !important;
+            color: #b91c1c;
+            font-size: 0.82rem;
+            font-weight: 700;
+            margin-top: 6px;
         }
         .hidden {
             display: none !important;
@@ -573,7 +586,7 @@
 </head>
 <body>
     <div class="wrap">
-        <div id="lang-screen" class="lang-screen {% if submitted %}hidden{% endif %}">
+        <div id="lang-screen" class="lang-screen {% if submitted or form.errors %}hidden{% endif %}">
             <div class="brand-header center">
                 <img src="/static/hr/img/wadai-logo.png" alt="和大サポート ロゴ" class="brand-logo lg">
                 <h1>和大サポート - Wadai Support</h1>
@@ -586,7 +599,7 @@
             </div>
         </div>
 
-        <div id="form-screen" class="{% if not submitted %}hidden{% endif %}">
+        <div id="form-screen" class="{% if not submitted and not form.errors %}hidden{% endif %}">
             <div class="top-bar">
                 <div class="brand-header">
                     <img src="/static/hr/img/wadai-logo.png" alt="和大サポート ロゴ" class="brand-logo">
@@ -598,6 +611,13 @@
             {% if submitted %}
                 <div id="done-notice" class="notice">
                     登録が完了しました。ご入力ありがとうございます。
+                </div>
+            {% endif %}
+
+            {% if form.errors %}
+                <div id="server-error-box" class="server-error-box">
+                    <strong>入力内容を確認してください（送信されませんでした）:</strong>
+                    {{ form.errors }}
                 </div>
             {% endif %}
 
@@ -623,6 +643,9 @@
                     <div class="field" data-field="{{ field.name }}">
                         {{ field.label_tag }}
                         {{ field }}
+                        {% if field.errors %}
+                            <div class="err-text">{{ field.errors|striptags }}</div>
+                        {% endif %}
                         {% if field.name == "birth_date" %}
                             <div id="birth-hint" class="hint"></div>
                         {% elif field.name == "age" %}
@@ -762,6 +785,16 @@
             bo: "bo", bol: "bo", bolivia: "bo", bolívia: "bo", ボリビア: "bo"
         };
 
+        const COMMUTE_ICON_MAP = [
+            { keys: ["車", "car", "carro", "mycar", "自家用車", "マイカー"], icon: "🚗" },
+            { keys: ["送迎", "shuttle", "pickup", "pick_up", "company_shuttle", "会社送迎", "送迎車"], icon: "🚐" },
+            { keys: ["バイク", "motorcycle", "motorbike", "moto", "原付", "二輪"], icon: "🏍️" },
+            { keys: ["自転車", "bicycle", "bike", "bicicleta", "チャリ"], icon: "🚲" },
+            { keys: ["徒歩", "walk", "walking", "on_foot", "a_pe", "a pé"], icon: "🚶" },
+            { keys: ["電車", "train", "trem"], icon: "🚆" },
+            { keys: ["バス", "bus", "onibus", "ônibus"], icon: "🚌" }
+        ];
+
         function isNationalityBoxOrOpt(box, opt) {
             const fieldName = ((box && box.dataset && box.dataset.field) || (opt && opt.parentElement && (opt.parentElement.name || opt.parentElement.id)) || "").toLowerCase();
             return fieldName.includes("nationality") || fieldName.includes("kokuseki") || fieldName.includes("国籍");
@@ -772,6 +805,53 @@
             const rawVal = (opt.value || "").trim().toLowerCase();
             const rawOrig = ((opt.dataset && opt.dataset.orig) || opt.textContent || "").trim().toLowerCase();
             return NATIONALITY_ISO_MAP[rawVal] || NATIONALITY_ISO_MAP[rawOrig] || "";
+        }
+
+        function isCommuteBoxOrOpt(box, opt) {
+            const fieldName = ((box && box.dataset && box.dataset.field) || (opt && opt.parentElement && (opt.parentElement.name || opt.parentElement.id)) || "").toLowerCase();
+            const lblText = ((box && box.querySelector("label") && (box.querySelector("label").dataset.orig || box.querySelector("label").textContent)) || "").toLowerCase();
+            return (
+                fieldName.includes("commute") ||
+                fieldName.includes("tsuukin") ||
+                fieldName.includes("tuukin") ||
+                lblText.includes("通勤") ||
+                lblText.includes("commute") ||
+                lblText.includes("transporte")
+            );
+        }
+
+        function getCommuteIcon(opt) {
+            if (!opt) return "";
+            const rawVal = (opt.value || "").trim().toLowerCase();
+            const rawOrig = ((opt.dataset && opt.dataset.orig) || opt.textContent || "").trim().toLowerCase();
+            const combined = `${rawVal} ${rawOrig}`;
+
+            for (const entry of COMMUTE_ICON_MAP) {
+                if (entry.keys.some((k) => combined.includes(k.toLowerCase()))) {
+                    return entry.icon;
+                }
+            }
+            return "";
+        }
+
+        function renderCommuteButtonVisual(btn, box, opt) {
+            if (!btn || !isCommuteBoxOrOpt(box, opt)) return;
+            const icon = getCommuteIcon(opt);
+            let visualEl = btn.querySelector(".mc-commute-visual");
+
+            if (!icon) {
+                if (visualEl) visualEl.remove();
+                return;
+            }
+
+            if (!visualEl) {
+                visualEl = document.createElement("span");
+                visualEl.className = "mc-commute-visual mc-globe-icon";
+                visualEl.setAttribute("aria-hidden", "true");
+                const textSpan = btn.querySelector(".mc-btn-text");
+                btn.insertBefore(visualEl, textSpan || null);
+            }
+            visualEl.textContent = icon;
         }
 
         function stripLeadingEmojiOrCode(text) {
@@ -910,6 +990,7 @@
             "commute_method",
             "preferred_working_hours",
             "early_start",
+            "early_shift",
             "overtime",
             "holiday_work",
             "preferred_job_type",
@@ -1190,6 +1271,7 @@
             const combined = `${fieldName} ${rawLbl} ${titleText}`;
             return (
                 combined.includes("early_start") ||
+                combined.includes("early_shift") ||
                 combined.includes("overtime") ||
                 combined.includes("holiday_work") ||
                 combined.includes("zangyo") ||
@@ -1236,7 +1318,7 @@
         function clearValidationErrorsInContainer(container) {
             if (!container) return;
             container.querySelectorAll(".field.req-error").forEach((b) => b.classList.remove("req-error"));
-            container.querySelectorAll(".req-alert-msg, .err-text").forEach((m) => m.remove());
+            container.querySelectorAll(".req-alert-msg").forEach((m) => m.remove());
         }
 
         function removeAllRequiredAttributesAndErrors() {
@@ -1244,7 +1326,7 @@
                 el.removeAttribute("required");
                 el.required = false;
             });
-            document.querySelectorAll("#skillsheet-form .err-text, #skillsheet-form .req-alert-msg, #skillsheet-form .req-badge").forEach((el) => {
+            document.querySelectorAll("#skillsheet-form .req-alert-msg, #skillsheet-form .req-badge").forEach((el) => {
                 el.remove();
             });
             document.querySelectorAll("#skillsheet-form .field.req-error").forEach((el) => {
@@ -1358,7 +1440,7 @@
             if (box.id && box.id.startsWith("more-work-history-box-after-")) return t.moreWorkHistoryLabelAfterN;
             if (box.id === "street-address-box" || fn === "street_address") return t.streetLabel;
             if (box.id === "working-hours-box" || fn === "preferred_working_hours") return t.workingHoursLabel;
-            if (box.id === "early_start-box" || fn === "early_start" || rawOrig.includes("早出")) return t.earlyStartLabel;
+            if (box.id === "early_start-box" || fn === "early_start" || fn === "early_shift" || rawOrig.includes("早出")) return t.earlyStartLabel;
             if (box.id === "holiday_work-box" || fn === "holiday_work" || rawOrig.includes("休日出勤")) return t.holidayWorkLabel;
             if (kind === "listen") return t.jpListenTitle;
             if (kind === "speak") return t.jpSpeakTitle;
@@ -1498,6 +1580,10 @@
                 syncPreferredShiftFromSelect();
             }
 
+            if (sel.id === "id_early_start" || sel.id === "id_early_shift") {
+                syncEarlyShiftPair(sel.id);
+            }
+
             if (cleanVals.length > 0) {
                 clearValidationErrorsInContainer(box);
             }
@@ -1506,6 +1592,23 @@
             refreshModernChoiceBox(box, localStorage.getItem("skillsheet_lang") || "ja");
             sel.dispatchEvent(new Event("change", { bubbles: true }));
             sel.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+
+        function syncEarlyShiftPair(sourceId) {
+            const earlyStartEl = document.getElementById("id_early_start");
+            const earlyShiftEl = document.getElementById("id_early_shift");
+            const srcEl = sourceId === "id_early_shift" ? earlyShiftEl : earlyStartEl;
+            const dstEl = sourceId === "id_early_shift" ? earlyStartEl : earlyShiftEl;
+            if (!srcEl || !dstEl) return;
+            if (dstEl.value !== srcEl.value) {
+                dstEl.value = srcEl.value;
+                const dstBox = dstEl.closest(".field");
+                if (dstBox) {
+                    dstBox.dataset.selectedList = JSON.stringify(srcEl.value ? [srcEl.value] : []);
+                    refreshModernChoiceBox(dstBox, localStorage.getItem("skillsheet_lang") || "ja");
+                }
+                updateFieldFillHighlight(dstEl);
+            }
         }
 
         function refreshModernChoiceBox(box, lang) {
@@ -1585,6 +1688,7 @@
                         if (opt && textSpan) {
                             textSpan.textContent = resolveOptionDisplayText(opt, safeLang);
                             renderNationalityButtonVisual(btn, box, opt, safeLang);
+                            renderCommuteButtonVisual(btn, box, opt);
                         }
                         const selected = selectedVals.includes(btn.dataset.value);
                         btn.classList.toggle("is-selected", selected);
@@ -1727,6 +1831,7 @@
                         btn.appendChild(textSpan);
 
                         renderNationalityButtonVisual(btn, box, opt, lang);
+                        renderCommuteButtonVisual(btn, box, opt);
 
                         btn.addEventListener("click", () => {
                             const current = getSelectedValuesForBox(box);
@@ -1891,7 +1996,7 @@
             const whBox = document.getElementById("working-hours-box") || document.querySelector('#skillsheet-form .field[data-field="preferred_working_hours"]');
 
             const specs = [
-                { id: "id_early_start", name: "early_start", field: "early_start", labelKey: "earlyStartLabel", hintKey: "availabilityHint", keywords: ["early_start", "早出"] },
+                { id: "id_early_start", name: "early_start", field: "early_start", labelKey: "earlyStartLabel", hintKey: "availabilityHint", keywords: ["early_start", "early_shift", "早出"] },
                 { id: "id_overtime", name: "overtime", field: "overtime", labelKey: "overtimeLabel", hintKey: "overtimeHint", keywords: ["overtime", "残業"] },
                 { id: "id_holiday_work", name: "holiday_work", field: "holiday_work", labelKey: "holidayWorkLabel", hintKey: "availabilityHint", keywords: ["holiday_work", "休日出勤"] }
             ];
@@ -1950,8 +2055,8 @@
             const shoeBox = document.getElementById("shoe-size-fallback-box") || findShoeFieldBox();
 
             const clothingSpecs = [
-                { id: "id_jacket_size", name: "jacket_size", field: "jacket_size", labelKey: "jacketSizeLabel", keywords: ["jacket", "top_size", "上着"] },
-                { id: "id_pants_size", name: "pants_size", field: "pants_size", labelKey: "pantsSizeLabel", keywords: ["pants", "bottom_size", "ズボン"] }
+                { id: "id_jacket_size", name: "jacket_size", field: "jacket_size", labelKey: "jacketSizeLabel", keywords: ["jacket", "top_size", "uniform_jacket", "上着"] },
+                { id: "id_pants_size", name: "pants_size", field: "pants_size", labelKey: "pantsSizeLabel", keywords: ["pants", "bottom_size", "uniform_pants", "ズボン"] }
             ];
 
             let anchor = shoeBox;
@@ -2071,6 +2176,7 @@
             return (
                 /^company_?\d*(?:_|$)/.test(fieldName) ||
                 /^work_?(?:history_?)?\d*(?:_|$)/.test(fieldName) ||
+                /^wh\d+_/.test(fieldName) ||
                 fieldName.includes("company") ||
                 fieldName.includes("work_history") ||
                 fieldName.includes("retire") ||
@@ -2099,7 +2205,7 @@
 
                 let companyNum = 1;
                 const numMatch =
-                    fieldName.match(/^(?:company|work_?history|work)_?(\d+)(?:_|$)/) ||
+                    fieldName.match(/^(?:company|work_?history|work|wh)_?(\d+)(?:_|$)/) ||
                     rawLbl.match(/(?:会社|職歴)\s*(\d+)/);
 
                 if (numMatch) {
@@ -3444,6 +3550,9 @@
 
             const savedLang = localStorage.getItem("skillsheet_lang") || "ja";
             applyLang(savedLang);
+            if (document.getElementById("server-error-box")) {
+                currentStep = 1;
+            }
             applyStepVisibility();
 
             const postalInput = document.getElementById("id_postal_code");
@@ -3455,7 +3564,7 @@
 
             const formEl = document.getElementById("skillsheet-form");
             if (formEl) {
-                formEl.addEventListener("submit", (e) => {
+                formEl.addEventListener("submit", () => {
                     removeAllRequiredAttributesAndErrors();
                     syncCombinedAddress();
                     syncPreferredShiftFromSelect();
