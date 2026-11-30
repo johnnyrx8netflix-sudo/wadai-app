@@ -499,10 +499,58 @@
             background: #eff6ff;
             border: 1px solid #0284c7;
             color: #0c4a6e;
-            padding: 14px 16px;
-            border-radius: 8px;
+            padding: 16px 18px;
+            border-radius: 10px;
             margin-bottom: 18px;
             font-weight: 700;
+            font-size: 1.02rem;
+        }
+        .complete-panel {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 18px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        }
+        .complete-panel-title {
+            margin: 0 0 12px 0;
+            font-size: 1rem;
+            font-weight: 800;
+            color: #0f172a;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .summary-list {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+        .summary-item {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 10px 12px;
+        }
+        .summary-label {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #64748b;
+            margin-bottom: 4px;
+        }
+        .summary-value {
+            font-size: 0.96rem;
+            font-weight: 700;
+            color: #0f172a;
+            word-break: break-word;
+            white-space: pre-line;
+        }
+        .complete-actions {
+            margin-top: 18px;
+            display: flex;
+            justify-content: flex-end;
         }
         .server-error-box {
             background: #fef2f2;
@@ -526,6 +574,9 @@
         @media (max-width: 720px) {
             .jp-level-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .summary-list {
+                grid-template-columns: 1fr;
             }
         }
         @media (max-width: 600px) {
@@ -609,8 +660,17 @@
             </div>
 
             {% if submitted %}
-                <div id="done-notice" class="notice">
-                    登録が完了しました。ご入力ありがとうございます。
+                <div id="complete-screen">
+                    <div id="done-notice" class="notice">
+                        登録が完了しました。ご入力ありがとうございます。
+                    </div>
+                    <div id="submitted-summary-panel" class="complete-panel">
+                        <div id="submitted-summary-title" class="complete-panel-title">送信内容</div>
+                        <ul id="submitted-summary-list" class="summary-list"></ul>
+                    </div>
+                    <div class="complete-actions">
+                        <button type="button" id="new-entry-btn" class="sub-btn" onclick="startNewEntry()">新しい入力を始める</button>
+                    </div>
                 </div>
             {% endif %}
 
@@ -621,7 +681,7 @@
                 </div>
             {% endif %}
 
-            <div id="stepper-box" class="stepper-box">
+            <div id="stepper-box" class="stepper-box {% if submitted %}hidden{% endif %}">
                 <div class="stepper-meta">
                     <span id="step-indicator">STEP 1 / 4</span>
                     <span id="step-heading">基本情報</span>
@@ -637,7 +697,7 @@
                 </div>
             </div>
 
-            <form method="post" id="skillsheet-form" novalidate>
+            <form method="post" id="skillsheet-form" class="{% if submitted %}hidden{% endif %}" novalidate>
                 {% csrf_token %}
                 {% for field in form %}
                     <div class="field" data-field="{{ field.name }}">
@@ -670,6 +730,8 @@
     </div>
 
     <script>
+        const IS_SUBMITTED = {% if submitted %}true{% else %}false{% endif %};
+        const SUMMARY_STORAGE_KEY = "wadai_last_submitted_summary_v1";
         const LANG_INDEX = { ja: 0, pt: 1, en: 2 };
         const LANG_ORDER = ["ja", "pt", "en"];
         let basePostalAddress = "";
@@ -1006,6 +1068,8 @@
                 next: "次へ",
                 submit: "送信する",
                 done: "登録が完了しました。ご入力ありがとうございます。",
+                summaryTitle: "送信された内容",
+                newEntry: "新しい入力を始める",
                 requiredBadge: "必須",
                 requiredAlert: "この項目は入力・選択が必須です。",
                 stepNames: [
@@ -1067,6 +1131,8 @@
                 next: "Próximo",
                 submit: "Enviar",
                 done: "Cadastro concluído com sucesso. Obrigado!",
+                summaryTitle: "Dados enviados",
+                newEntry: "Novo cadastro",
                 requiredBadge: "Obrigatório",
                 requiredAlert: "Este campo é obrigatório.",
                 stepNames: [
@@ -1128,6 +1194,8 @@
                 next: "Next",
                 submit: "Submit",
                 done: "Registration completed. Thank you!",
+                summaryTitle: "Submitted Information",
+                newEntry: "Start a new entry",
                 requiredBadge: "Required",
                 requiredAlert: "This field is required.",
                 stepNames: [
@@ -1183,6 +1251,110 @@
                 postalErr: "Auto-lookup failed. Please enter address manually."
             }
         };
+
+        function captureSubmittedSummary(lang) {
+            const safeLang = uiTexts[lang] ? lang : "ja";
+            const items = [];
+            const seenLabels = new Set();
+
+            document.querySelectorAll("#skillsheet-form .field[data-field]").forEach((box) => {
+                if (box.dataset.permanentlyHidden === "true" || box.classList.contains("hidden") || isRemovedExtraNotesField(box)) {
+                    return;
+                }
+                const fn = (box.dataset.field || "").toLowerCase();
+                if (fn === "preferred_shift" || fn === "early_shift" || fn === "shoe_size") {
+                    return;
+                }
+
+                const labelText = resolveBoxTitleText(box, safeLang) || fn;
+                if (!labelText || seenLabels.has(labelText)) return;
+
+                let valueText = "";
+                const sel = box.querySelector("select");
+
+                if (box.id === "shoe-size-fallback-box" || findShoeFieldBox() === box) {
+                    const shoeSel = document.getElementById("id_shoe_size_select");
+                    const shoeVal = shoeSel ? (shoeSel.value || "").trim() : "";
+                    if (shoeVal) {
+                        valueText = `${shoeVal} cm`;
+                    }
+                } else if (sel) {
+                    const vals = getSelectedValuesForBox(box);
+                    if (vals.length > 0) {
+                        const labels = vals.map((v) => {
+                            const opt = Array.from(sel.options).find((o) => o.value === v);
+                            return opt ? resolveOptionDisplayText(opt, safeLang) : v;
+                        }).filter(Boolean);
+                        valueText = labels.join(" / ");
+                    }
+                } else {
+                    const ctrl = box.querySelector("input:not([type='hidden']), textarea");
+                    if (ctrl) {
+                        valueText = (ctrl.value || "").trim();
+                    }
+                }
+
+                if (valueText) {
+                    seenLabels.add(labelText);
+                    items.push({ label: labelText, value: valueText });
+                }
+            });
+
+            try {
+                sessionStorage.setItem(SUMMARY_STORAGE_KEY, JSON.stringify(items));
+            } catch (e) {}
+            return items;
+        }
+
+        function renderSubmittedSummary(lang) {
+            if (!IS_SUBMITTED) return;
+            const safeLang = uiTexts[lang] ? lang : "ja";
+            const t = uiTexts[safeLang] || uiTexts.ja;
+
+            const titleEl = document.getElementById("submitted-summary-title");
+            if (titleEl) titleEl.textContent = t.summaryTitle;
+
+            const newBtn = document.getElementById("new-entry-btn");
+            if (newBtn) newBtn.textContent = t.newEntry;
+
+            const listEl = document.getElementById("submitted-summary-list");
+            if (!listEl) return;
+
+            let items = [];
+            try {
+                const raw = sessionStorage.getItem(SUMMARY_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) items = parsed;
+                }
+            } catch (e) {}
+
+            listEl.innerHTML = "";
+            items.forEach((item) => {
+                if (!item || !item.label || !item.value) return;
+                const li = document.createElement("li");
+                li.className = "summary-item";
+
+                const lblDiv = document.createElement("div");
+                lblDiv.className = "summary-label";
+                lblDiv.textContent = item.label;
+
+                const valDiv = document.createElement("div");
+                valDiv.className = "summary-value";
+                valDiv.textContent = item.value;
+
+                li.appendChild(lblDiv);
+                li.appendChild(valDiv);
+                listEl.appendChild(li);
+            });
+        }
+
+        function startNewEntry() {
+            try {
+                sessionStorage.removeItem(SUMMARY_STORAGE_KEY);
+            } catch (e) {}
+            window.location.href = window.location.pathname;
+        }
 
         function stripLeadingNumber(rawText) {
             if (!rawText) return rawText;
@@ -3288,6 +3460,7 @@
             updateVisaVisibility();
             hideCommuteOtherField();
             updateWorkHistoryFlow();
+            renderSubmittedSummary(safeLang);
         }
 
         function startForm(lang) {
@@ -3304,7 +3477,9 @@
             const idx = LANG_ORDER.indexOf(currentLang);
             const nextLang = LANG_ORDER[(idx + 1) % LANG_ORDER.length];
             applyLang(nextLang);
-            applyStepVisibility();
+            if (!IS_SUBMITTED) {
+                applyStepVisibility();
+            }
             document.getElementById("lang-screen").classList.add("hidden");
             document.getElementById("form-screen").classList.remove("hidden");
         }
@@ -3550,10 +3725,12 @@
 
             const savedLang = localStorage.getItem("skillsheet_lang") || "ja";
             applyLang(savedLang);
-            if (document.getElementById("server-error-box")) {
-                currentStep = 1;
+            if (!IS_SUBMITTED) {
+                if (document.getElementById("server-error-box")) {
+                    currentStep = 1;
+                }
+                applyStepVisibility();
             }
-            applyStepVisibility();
 
             const postalInput = document.getElementById("id_postal_code");
             if (postalInput) {
@@ -3571,6 +3748,7 @@
                     syncShoeSizeFromSelect();
                     updateVisaVisibility();
                     updateWorkHistoryFlow();
+                    captureSubmittedSummary(localStorage.getItem("skillsheet_lang") || "ja");
                 });
             }
         });
